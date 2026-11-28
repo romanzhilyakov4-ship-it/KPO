@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ВышBuild</title>
+<style>
+body { font: 16px system-ui, sans-serif; max-width: 850px; margin: 32px auto; padding: 0 16px; background: #f5f6f7; color: #222; }
+section, article { background: white; padding: 18px; margin: 14px 0; border: 1px solid #ddd; border-radius: 8px; }
+input, button { font: inherit; padding: 8px; margin: 4px; max-width: 90%; }
+button { cursor: pointer; } pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.pending { border-left: 6px solid #a87b14; } .success { border-left: 6px solid green; } .failed { border-left: 6px solid #bd2929; }
+</style>
+<h1>ВышBuild</h1>
+<p>Если зелёное — можно спать. · <a href="/docs">Swagger</a></p>
+<section>
+<h2>Сдать работу</h2>
+<form id="submitForm">
+<input name="student" placeholder="Студент" required>
+<input name="assignment_id" placeholder="Задание (ДЗ-3)" required>
+<input type="file" name="file" required>
+<button>Проверить</button>
+</form>
+<div id="result"></div>
+</section>
+<section>
+<h2>Отчёты по заданию</h2>
+<form id="reportsForm"><input name="assignment" placeholder="ДЗ-3" required><button>Показать</button></form>
+<div id="reports"></div>
+</section>
+<section>
+<h2>Повторить анализ сохранённой сдачи</h2>
+<form id="retryForm"><input name="id" placeholder="ID сдачи" required><button>Повторить</button></form>
+<div id="retryResult"></div>
+</section>
+<script>
+async function call(url, options) {
+    const response = await fetch(url, options);
+    const data = await response.json();
+    if (!response.ok) throw new Error(JSON.stringify(data.detail));
+    return data;
+}
+// Данные пользователя выводятся текстом, а не HTML
+function card(report, target) {
+    const article = document.createElement('article');
+    article.className = report.success === null ? 'pending' : report.success ? 'success' : 'failed';
+    const title = document.createElement('strong');
+    title.textContent = `${report.status} — ${report.student} — ${report.assignment_id}`;
+    const log = document.createElement('pre');
+    log.textContent = `${report.filename}\nID: ${report.submission_id}\n${report.checked_at || 'Не проверено'}\n\n${report.logs.join('\n')}`;
+    article.append(title, log);
+    target.append(article);
+}
+function bind(formId, targetId, action) {
+    const form = document.getElementById(formId);
+    const target = document.getElementById(targetId);
+    form.addEventListener('submit', async event => {
+        event.preventDefault();
+        const button = form.querySelector('button');
+        button.disabled = true;
+        target.textContent = 'Загрузка...';
+        try {
+            const data = await action(new FormData(form));
+            target.textContent = '';
+            if (data.reports) {
+                target.textContent = `Всего: ${data.total}; успешно: ${data.passed}; ошибок: ${data.failed}; ожидают: ${data.pending}`;
+                data.reports.forEach(report => card(report, target));
+            } else card(data, target);
+        } catch (error) { target.textContent = `Ошибка: ${error.message}`; }
+        finally { button.disabled = false; }
+    });
+}
+bind('submitForm', 'result', data => call('/submissions', {method: 'POST', body: data}));
+bind('reportsForm', 'reports', data => call('/assignments/' + encodeURIComponent(data.get('assignment').trim()) + '/reports'));
+bind('retryForm', 'retryResult', data => call('/submissions/' + encodeURIComponent(data.get('id').trim()) + '/analyze', {method: 'POST'}));
+</script>
+</html>
