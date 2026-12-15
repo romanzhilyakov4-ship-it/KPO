@@ -1,0 +1,65 @@
+services:
+  rabbitmq:
+    image: rabbitmq:4.1-management
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: market
+      RABBITMQ_DEFAULT_PASS: market
+    ports:
+      - '127.0.0.1:15672:15672'
+    volumes:
+      - rabbit_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  orders:
+    build: .
+    command: uvicorn orders:app --host 0.0.0.0 --port 8000
+    environment:
+      DATA_DIR: /data
+      AMQP_URL: amqp://market:market@rabbitmq:5672/%2F
+    volumes:
+      - orders_data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/openapi.json', timeout=2)"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+    depends_on:
+      rabbitmq:
+        condition: service_started
+  payments:
+    build: .
+    command: uvicorn payments:app --host 0.0.0.0 --port 8000
+    environment:
+      DATA_DIR: /data
+      AMQP_URL: amqp://market:market@rabbitmq:5672/%2F
+    volumes:
+      - payments_data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/openapi.json', timeout=2)"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+    depends_on:
+      rabbitmq:
+        condition: service_started
+  gateway:
+    build: .
+    command: uvicorn gateway:app --host 0.0.0.0 --port 8000
+    environment:
+      ORDERS_URL: http://orders:8000
+      PAYMENTS_URL: http://payments:8000
+    ports:
+      - '8000:8000'
+    depends_on:
+      orders:
+        condition: service_healthy
+      payments:
+        condition: service_healthy
+volumes:
+  rabbit_data:
+  orders_data:
+  payments_data:

@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.venv/
+.idea/
+.pytest_cache/
+orders_data/
+payments_data/
